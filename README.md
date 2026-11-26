@@ -58,6 +58,7 @@ Docker:
 ```bash
 docker build -t team-xyz .
 docker run -d --name team-xyz -p 127.0.0.1:8080:8080 team-xyz
+docker exec team-xyz python manage.py init-db   # optional, also runs at startup
 docker exec team-xyz python manage.py seed
 docker exec team-xyz python -m pytest tests/unit -q
 ```

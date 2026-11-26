@@ -112,9 +112,12 @@ at run time. It does not bundle a database volume (SQLite lives at
 docker run -d --name team-xyz -p 127.0.0.1:8080:8080 team-xyz
 ```
 
-On start the container initializes the schema and serves with waitress. Then:
+The container runs `init-db` before starting waitress. You can repeat the
+schema setup command at any time. It creates missing tables and preserves
+existing records.
 
 ```bash
+docker exec team-xyz python manage.py init-db              # optional after startup
 docker exec team-xyz python manage.py seed                 # reset + demo data
 docker exec team-xyz python -m pytest tests/unit -q        # unit tests
 ```
