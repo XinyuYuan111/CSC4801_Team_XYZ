@@ -23,4 +23,4 @@ EXPOSE 8080
 
 # Initialize the schema (idempotent) on start, then serve via waitress.
 # Seed and test commands run with docker exec; see INSTALL.md.
-CMD ["sh", "-c", "python manage.py init-db && python manage.py run --host 0.0.0.0 --port 8080"]
+CMD ["sh", "-c", "python manage.py init-db && python manage.py run --host 0.0.0.0"]
