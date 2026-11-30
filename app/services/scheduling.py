@@ -32,26 +32,23 @@ def _validate_slot_times(start_utc: str, end_utc: str) -> tuple[str, str]:
 
 def create_slot(employer_id: int, job_id: int, start_utc: str, end_utc: str) -> int:
     """Create one future 30-minute slot owned by the employer (FP-SCHED-1)."""
-    db = get_db()
-    job = db.execute("SELECT * FROM jobs WHERE id = ?", (object_id(job_id),)).fetchone()
-    if job is None:
-        raise NotFoundError("Job not found")
-    if job["employer_id"] != employer_id:
-        raise AuthorizationError("You do not own this job posting")
-    start, end = _validate_slot_times(start_utc, end_utc)
-    if not is_future(start):
-        raise ValidationError("Slots must be in the future")
-    try:
-        with transaction():
-            cur = db.execute(
-                "INSERT INTO interview_slots (job_id, employer_id, start_utc, end_utc, created_at)"
-                " VALUES (?, ?, ?, ?, ?)",
-                (job_id, employer_id, start, end, to_iso(utc_now())),
-            )
-            return cur.lastrowid
-    except sqlite3.IntegrityError as exc:
-        # FOREIGN KEY: the job vanished between the ownership check and insert.
-        translate_integrity_error(exc, missing_message="Job not found")
+    with transaction(immediate=True) as db:
+        job = db.execute("SELECT employer_id FROM jobs WHERE id = ?", (object_id(job_id),)).fetchone()
+        if job is None:
+            raise NotFoundError("Job not found")
+        if job["employer_id"] != employer_id:
+            raise AuthorizationError("You do not own this job posting")
+        start, end = _validate_slot_times(start_utc, end_utc)
+        # The slot may have started while this request waited for the writer.
+        now = utc_now()
+        if not is_future(start, now):
+            raise ValidationError("Slots must be in the future")
+        cur = db.execute(
+            "INSERT INTO interview_slots (job_id, employer_id, start_utc, end_utc, created_at)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (job_id, employer_id, start, end, to_iso(now)),
+        )
+        return cur.lastrowid
 
 
 def delete_slot(employer_id: int, slot_id: int) -> None:

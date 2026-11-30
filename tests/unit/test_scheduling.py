@@ -1,7 +1,9 @@
 """Unit tests for FP-SCHED-1..3: availability slots, booking eligibility, conflict contract."""
 
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from threading import Event
 
 import pytest
 
@@ -11,6 +13,46 @@ from app.services import applications as applications_service
 from app.services import scheduling as scheduling_service
 from app.timeutils import plus_minutes, to_iso, utc_now
 from tests.conftest import make_future_slot_start, make_slot_end
+
+
+@pytest.mark.parametrize(("release_offset", "status"), [(-1, 302), (0, 400), (1, 400)])
+def test_slot_start_after_waiting_for_writer(app, client, world, monkeypatch, release_offset, status):
+    job = world()["jobs"]["backend"]
+    assert client.login("ana@test.local", "Password123!").status_code == 302
+    start = datetime(2030, 5, 1, 15, tzinfo=timezone.utc)
+    now = start - timedelta(seconds=2)
+    monkeypatch.setattr("app.timeutils.utc_now", lambda: now)
+    monkeypatch.setattr(scheduling_service, "utc_now", lambda: now)
+    attempting_write = Event()
+
+    def observe_begin(sql):
+        if sql.startswith("BEGIN"):
+            attempting_write.set()
+
+    def post_slot():
+        with app.app_context():
+            get_db().set_trace_callback(observe_begin)
+            return client.post("/employer/slots", {"job_id": job, "start_utc": to_iso(start)})
+
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        with app.app_context(), transaction(immediate=True):
+            pending = worker.submit(post_slot)
+            # The request has reached BEGIN on its own connection. Advance the
+            # clock before releasing the other connection's real write lock.
+            assert attempting_write.wait(timeout=5)
+            now = start + timedelta(seconds=release_offset)
+        response = pending.result(timeout=5)
+
+    assert response.status_code == status
+    with app.app_context():
+        rows = get_db().execute(
+            "SELECT start_utc, created_at FROM interview_slots WHERE job_id = ?", (job,)
+        ).fetchall()
+    if status == 400:
+        assert b"Slots must be in the future" in response.data
+        assert rows == []
+    else:
+        assert [tuple(row) for row in rows] == [(to_iso(start), to_iso(now))]
 
 
 @pytest.mark.parametrize(("clock", "first_start"), [
