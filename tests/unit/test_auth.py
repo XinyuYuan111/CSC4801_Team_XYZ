@@ -1,11 +1,41 @@
 """Unit tests for FP-AUTH-1..3: accounts, credential storage, server-side authorization."""
 
+from unittest.mock import patch
+
 import pytest
 from flask import request
 
 from app.db import get_db, init_db, session_generation
 from app.errors import ConflictError
 from app.seed import DEMO_PASSWORD, seed_demo_data
+from app.services import auth as auth_service
+
+
+def test_failed_logins_verify_one_password_hash(client, db):
+    email = "member@example.test"
+    auth_service.register_user(email, "Registration123!", "Candidate", display_name="Member")
+    stored = db.execute("SELECT password_hash FROM users WHERE email = ?", (email,)).fetchone()[0]
+
+    with patch.object(auth_service, "verify_password", wraps=auth_service.verify_password) as verify:
+        wrong = client.login(email, "incorrect")
+        verify.assert_called_once_with(stored, "incorrect")
+        verify.reset_mock()
+
+        missing = client.login("missing@example.test", "incorrect")
+        verify.assert_called_once()
+        dummy, submitted = verify.call_args.args
+
+    method, salt, digest = dummy.split("$")
+    assert method == stored.split("$")[0]  # algorithm and work factor
+    assert salt and digest and submitted == "incorrect"
+    assert wrong.status_code == missing.status_code == 401
+    assert wrong.data == missing.data
+    assert b"Invalid email or password" in missing.data
+
+    # Even a match against the dummy hash cannot create a session.
+    with patch.object(auth_service, "verify_password", return_value=True):
+        assert client.login("missing@example.test", "any").status_code == 401
+    assert client.get("/profile").status_code == 302
 
 
 def test_reseed_expires_sessions_but_init_db_preserves_them(client, app):

@@ -77,7 +77,9 @@ Leading, internal and trailing spaces are preserved. Login verifies existing
 credentials as originally stored. Passwords are stored with `werkzeug.security.generate_password_hash`
 (salted scrypt/PBKDF2 — an established password-hashing function). Verification
 uses `check_password_hash`; unknown email and wrong password are
-indistinguishable (`401 Invalid email or password`). Password hashes are never
+indistinguishable (`401 Invalid email or password`). Both paths perform one
+password verification, using a dummy hash with the registration work factor
+when the account is missing. Password hashes are never
 returned by any code path or rendered in any template. Sessions are signed
 Flask session cookies containing `user_id`, the database generation, a CSRF token,
 and flash messages. The role is loaded from the database. A reset invalidates

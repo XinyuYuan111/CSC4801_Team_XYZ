@@ -13,6 +13,8 @@ MIN_PASSWORD_LEN = 8
 NEW_PASSWORD_PATTERN = r"(?=.*[!-~])[ -~]+"
 PASSWORD_CHARACTERS = "Use only English letters, digits, spaces, and keyboard punctuation. Include at least one non-space character."
 DUPLICATE_EMAIL = "Email already registered"
+# Use the registration hash settings once per process for missing-account checks.
+_DUMMY_PASSWORD_HASH = hash_password("")
 
 # The single-address syntax used by HTML email inputs (including single-label domains).
 _DOMAIN_LABEL = r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
@@ -76,14 +78,15 @@ def authenticate(email: str, password: str):
     """Return ``{id, email, role}`` on success, None on bad credentials.
 
     The caller cannot distinguish "unknown email" from "wrong password".
-    Only non-secret columns are selected, so password hashes never leave this
-    module (FP-AUTH-2).
+    Only non-secret fields are returned (FP-AUTH-2).
     """
     email = (email or "").strip().lower()
     user = get_db().execute(
         "SELECT id, email, role, password_hash FROM users WHERE email = ?", (email,)
     ).fetchone()
-    if user is None or not verify_password(user["password_hash"], password or ""):
+    password_hash = user["password_hash"] if user is not None else _DUMMY_PASSWORD_HASH
+    password_matches = verify_password(password_hash, password or "")
+    if user is None or not password_matches:
         return None
     return {"id": user["id"], "email": user["email"], "role": user["role"]}
 
