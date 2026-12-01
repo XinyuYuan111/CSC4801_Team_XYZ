@@ -17,3 +17,7 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Run unit tests
         run: python -m pytest tests/unit -q
+      - name: Check default and overridden container ports
+        run: |
+          docker build -t talentmatch-port-check .
+          python tests/docker/check_ports.py talentmatch-port-check

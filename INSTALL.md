@@ -112,6 +112,13 @@ at run time. It does not bundle a database volume (SQLite lives at
 docker run -d --name team-xyz -p 127.0.0.1:8080:8080 team-xyz
 ```
 
+To run on a different port, set `PORT` and map that container port. This
+command serves the login page at `http://127.0.0.1:18081/login`.
+
+```bash
+docker run -d --name team-xyz-custom -e PORT=8081 -p 127.0.0.1:18081:8081 team-xyz
+```
+
 The container runs `init-db` before starting waitress. You can repeat the
 schema setup command at any time. It creates missing tables and preserves
 existing records.
