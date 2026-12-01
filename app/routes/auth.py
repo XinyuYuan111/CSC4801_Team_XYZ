@@ -2,6 +2,7 @@
 
 from flask import Blueprint, flash, g, redirect, render_template, request, session, url_for
 
+from app.db import revoke_login_session, start_login_session
 from app.errors import AppError
 from app.routes.helpers import clear_session, current_user, login_required
 from app.services import auth as auth_service
@@ -9,9 +10,11 @@ from app.services import auth as auth_service
 
 def _start_session(user_id: int):
     """Log a user in while keeping the CSRF token bound to this browser session."""
+    login_id = start_login_session(user_id, session.get("login_id"))
     csrf = session.get("csrf_token")
     session.clear()
     session["user_id"] = user_id
+    session["login_id"] = login_id
     session["database_generation"] = g.database_generation
     session["csrf_token"] = csrf
 
@@ -78,6 +81,7 @@ def login():
 @bp.route("/logout", methods=("POST",))
 @login_required
 def logout():
+    revoke_login_session(session["login_id"])
     clear_session()
     flash("Logged out.", "success")
     return redirect(url_for("auth.login"))

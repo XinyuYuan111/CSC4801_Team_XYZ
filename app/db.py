@@ -5,13 +5,15 @@ string is ever built by concatenating user input. Skill lists are stored in
 dedicated tables so the matching function reads normalized rows.
 """
 
+import secrets
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
-from flask import current_app, g, has_request_context
+from flask import current_app, g, has_request_context, session
 
 from app.errors import AuthenticationError, ConflictError, NotFoundError
+from app.timeutils import to_iso, utc_now
 
 
 def object_id(value: int) -> int:
@@ -21,9 +23,15 @@ def object_id(value: int) -> int:
     return value
 
 
-SESSION_GENERATION_DDL = (
-    "CREATE TABLE IF NOT EXISTS session_generation AS SELECT hex(randomblob(16)) AS value"
-)
+SESSION_SCHEMA = """
+CREATE TABLE IF NOT EXISTS session_generation AS SELECT hex(randomblob(16)) AS value;
+CREATE TABLE IF NOT EXISTS login_sessions (
+    id         TEXT PRIMARY KEY NOT NULL,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS login_sessions_expiry ON login_sessions(expires_at);
+"""
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -98,7 +106,7 @@ CREATE TABLE IF NOT EXISTS bookings (
     application_id INTEGER NOT NULL UNIQUE REFERENCES applications(id) ON DELETE RESTRICT,
     created_at     TEXT NOT NULL
 );
-""" + SESSION_GENERATION_DDL + ";"
+""" + SESSION_SCHEMA
 
 
 def get_db() -> sqlite3.Connection:
@@ -125,6 +133,51 @@ def close_db(_exc=None):
 def session_generation() -> str:
     """The lifetime of the current dataset, shared by the server and seed CLI."""
     return get_db().execute("SELECT value FROM session_generation").fetchone()[0]
+
+
+def _login_expiry() -> str:
+    return to_iso(utc_now() + current_app.permanent_session_lifetime)
+
+
+def start_login_session(user_id: int, previous_id: str | None) -> str:
+    login_id = secrets.token_urlsafe(32)
+    with transaction() as db:
+        db.execute(
+            "DELETE FROM login_sessions WHERE id = ? OR expires_at < ?",
+            (previous_id, to_iso(utc_now())),
+        )
+        db.execute(
+            "INSERT INTO login_sessions (id, user_id, expires_at) VALUES (?, ?, ?)",
+            (login_id, user_id, _login_expiry()),
+        )
+    return login_id
+
+
+def revoke_login_session(login_id: str):
+    with transaction() as db:
+        db.execute("DELETE FROM login_sessions WHERE id = ?", (login_id,))
+
+
+def renew_login_session(login_id: str):
+    get_db().execute(
+        "UPDATE login_sessions SET expires_at = ? WHERE id = ? AND expires_at >= ?",
+        (_login_expiry(), login_id, to_iso(utc_now())),
+    )
+
+
+def login_session_user(user_id, login_id):
+    return get_db().execute(
+        "SELECT u.id, u.email, u.role FROM login_sessions AS s JOIN users AS u ON u.id = s.user_id "
+        "WHERE s.id = ? AND s.user_id = ? AND s.expires_at >= ?",
+        (login_id, user_id, to_iso(utc_now())),
+    ).fetchone()
+
+
+def request_session_is_current() -> bool:
+    if g.database_generation != session_generation():
+        return False
+    user_id = session.get("user_id")
+    return user_id is None or login_session_user(user_id, session.get("login_id")) is not None
 
 
 def translate_integrity_error(exc, conflict_message=None, missing_message=None):
@@ -154,11 +207,10 @@ def transaction(immediate: bool = False):
     """
     db = get_db()
     generation = g.get("database_generation") if has_request_context() else None
-    # Pin the dataset before checking it, so a concurrent seed cannot change
-    # which account receives a write between authentication and commit.
+    # Check after taking the lock so a logout or reset cannot precede this write unnoticed.
     db.execute("BEGIN IMMEDIATE" if immediate or generation is not None else "BEGIN")
     try:
-        if generation is not None and generation != session_generation():
+        if generation is not None and not request_session_is_current():
             raise AuthenticationError("Please log in")
         yield db
         db.execute("COMMIT")
@@ -177,6 +229,7 @@ def reset_db():
     """Drop every application table and recreate the schema (demo reset)."""
     db = get_db()
     tables = [
+        "login_sessions",
         "bookings",
         "interview_slots",
         "applications",
@@ -206,4 +259,4 @@ def init_app(app):
     if path.is_file():
         # Upgrade existing installations without resetting their accounts or data.
         with app.app_context():
-            get_db().execute(SESSION_GENERATION_DDL)
+            get_db().executescript(SESSION_SCHEMA)

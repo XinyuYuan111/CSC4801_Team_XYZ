@@ -47,6 +47,7 @@ Schema DDL: `app/db.py` (`SCHEMA`). All timestamps are UTC ISO-8601
 | Table | Columns (key parts) | Constraints / relationships |
 |---|---|---|
 | `session_generation` | `value` | One random value shared by all server processes using this database. A reset creates a new value. |
+| `login_sessions` | `id`, `user_id`, `expires_at` | One random ID per login, linked to its user. Logout deletes that login's row. |
 | `users` | `id`, `email`, `password_hash`, `role`, `created_at` | `email` UNIQUE (stored lowercased → case-insensitive identity); `role IN ('Candidate','Employer')` |
 | `candidate_profiles` | `user_id`, `display_name`, `resume_text` | 1:1 `users.id` (candidate); `resume_text` default `''` |
 | `candidate_skills` | `user_id`, `skill` | PK `(user_id, skill)` → 1:N skills per candidate, deduplicated |
@@ -81,10 +82,14 @@ indistinguishable (`401 Invalid email or password`). Both paths perform one
 password verification, using a dummy hash with the registration work factor
 when the account is missing. Password hashes are never
 returned by any code path or rendered in any template. Sessions are signed
-Flask session cookies containing `user_id`, the database generation, a CSRF token,
-and flash messages. The role is loaded from the database. A reset invalidates
-existing sessions even when account IDs are reused. Running `init-db` preserves
-the generation. Logout removes the account ID and generation. Already logged-in
+Flask session cookies containing `user_id`, a random login ID, the database generation,
+a CSRF token, and flash messages. A protected request requires a matching, unexpired
+login row for that user and loads the role from the database. Logout deletes the row
+for that login. Other browsers stay signed in. Signing in again on the same browser
+replaces its previous login. The row follows Flask's signed-cookie lifetime and
+expired rows are pruned at sign-in. A reset invalidates existing sessions even when
+account IDs are reused. Running `init-db` preserves active logins. On upgrade,
+existing accounts are preserved and users with older cookies sign in again. Already logged-in
 users visiting or posting to `/register` return to their home page without
 creating another account or changing sessions; they must log out to register.
 Unauthenticated access:
@@ -273,7 +278,7 @@ gets HTTP `409` and that message.
 | XSS (FP-SEC-3) | All user text (profile, resume, company, job, search-like fields) rendered through Jinja2 autoescaping; no `\|safe` filters; `escape_html` helper for non-template paths; `<script>alert(1)</script>` unit test |
 | CSRF | Per-session token on public auth POSTs and authenticated POSTs; protected anonymous POSTs fail authentication first; malformed tokens fail safely |
 | Secrets & test isolation (FP-SEC-4) | No real secrets/personal data in the repository (demo data uses `demo.local`); `.env.example` placeholders only; unit tests use per-test isolated SQLite files and never call third-party services |
-| Sessions | Signed HttpOnly cookies; logout removes authenticated user ID; optional `SECRET_KEY` env var |
+| Sessions | Signed HttpOnly cookies backed by per-login SQLite records. Logout revokes the current login. Optional `SECRET_KEY` env var. |
 
 ## Optional AI Features and Data Flow
 

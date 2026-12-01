@@ -74,9 +74,7 @@ def create_app(test_config=None) -> Flask:
         )
         if user_id is not None:
             if session.get("database_generation") == g.database_generation:
-                row = db_module.get_db().execute(
-                    "SELECT id, email, role FROM users WHERE id = ?", (user_id,)
-                ).fetchone()
+                row = db_module.login_session_user(user_id, session.get("login_id"))
                 if row is not None:
                     g.user = dict(row)
             if g.user is None:
@@ -97,15 +95,19 @@ def create_app(test_config=None) -> Flask:
             raise AuthorizationError("Invalid or missing CSRF token")
 
     @app.after_request
-    def discard_response_if_reset(response):
-        # A reset can also commit while a page is being read or a login verified.
+    def check_session_before_response(response):
+        # Logout or a dataset reset can commit while a protected page is being read.
         generation = g.get("database_generation")
-        if generation is not None and generation != db_module.session_generation():
+        if generation is not None and not db_module.request_session_is_current():
             clear_session()
             g.user = None
             if request.method == "GET":
                 return redirect(url_for("auth.login"))
             return app.make_response(handle_app_error(AuthenticationError("Please log in")))
+        # Keep the server record on the same lifetime as Flask's signed cookie.
+        login_id = session.get("login_id")
+        if login_id and app.session_interface.should_set_cookie(app, session):
+            db_module.renew_login_session(login_id)
         return response
 
     @app.errorhandler(AppError)
