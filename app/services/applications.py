@@ -2,7 +2,7 @@
 
 import sqlite3
 
-from app.db import get_db, object_id, transaction, translate_integrity_error
+from app.db import get_db, object_id, read_snapshot, transaction, translate_integrity_error
 from app.errors import AuthorizationError, NotFoundError, ValidationError
 from app.matching import match_score, sort_applicants_for_employer
 from app.timeutils import utc_now_iso
@@ -146,6 +146,13 @@ def set_status(actor_id: int, application_id: int, status: str) -> dict:
 
 def list_applicants(employer_id: int, job_id: int) -> list[dict]:
     """Applicants for an owned job, sorted by match score (FP-EMP-3)."""
+    _, applicants = get_applicant_listing(employer_id, job_id)
+    return applicants
+
+
+@read_snapshot()
+def get_applicant_listing(employer_id: int, job_id: int) -> tuple[dict, list[dict]]:
+    """Read the job heading and its ranked applicant rows from the same snapshot."""
     db = get_db()
     job = db.execute("SELECT * FROM jobs WHERE id = ?", (object_id(job_id),)).fetchone()
     if job is None:
@@ -187,4 +194,4 @@ def list_applicants(employer_id: int, job_id: int) -> list[dict]:
                 "booking": _booking_for_application(db, row["application_id"]),
             }
         )
-    return sort_applicants_for_employer(result)
+    return dict(job), sort_applicants_for_employer(result)

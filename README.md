@@ -99,6 +99,10 @@ they do not replace the FP-TEST-1 tests or the mapping below. Run all layers wit
 python -m pytest tests -q
 ```
 
+The integration tests in `tests/integration/test_match_snapshots.py` check that the
+candidate dashboard and employer applicant list display one committed revision
+when a job or profile is edited during a page read (FP-CAN-2, FP-EMP-3, FP-MATCH-1).
+
 See [`REVIEW.md`](REVIEW.md) for findings and requirement-based corrections.
 
 ## Requirement–Test Mapping

@@ -108,8 +108,7 @@ def delete_job(job_id: int):
 @bp.route("/jobs/<int:job_id>/applicants")
 @role_required("Employer")
 def applicants(job_id: int):
-    job = jobs_service.get_owned_job(current_user_id(), job_id)  # 404 / 403 first
-    rows = applications_service.list_applicants(current_user_id(), job_id)
+    job, rows = applications_service.get_applicant_listing(current_user_id(), job_id)
     return render_template("employer/applicants.html", job=job, applicants=rows)
 
 

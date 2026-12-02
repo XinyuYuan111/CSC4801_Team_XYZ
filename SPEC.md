@@ -231,6 +231,8 @@ then case-insensitive job title, then job id; employer applicants by score desc,
 then case-insensitive candidate display name, then candidate id.
 `sort_jobs_for_candidate` and `sort_applicants_for_employer` use Unicode case
 folding for the two name comparisons.
+Both ranked lists read their displayed fields and score inputs in one SQLite
+read transaction. On the employer page this includes the job title above the list.
 
 ## Interview Scheduling and Booking Transaction
 
