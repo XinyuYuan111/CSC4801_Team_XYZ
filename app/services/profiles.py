@@ -81,12 +81,13 @@ def read_resume(actor_id: int, candidate_id: int) -> str:
 def _check_resume_access(actor_id: int, candidate_id: int) -> None:
     if actor_id is None:
         raise AuthorizationError("Please log in")
+    # A non-owner's response must be independent of whether the profile exists.
+    if actor_id != candidate_id:
+        raise AuthorizationError("Resumes are private to their owner")
     db = get_db()
     target = db.execute("SELECT user_id FROM candidate_profiles WHERE user_id = ?", (object_id(candidate_id),)).fetchone()
     if target is None:
         raise NotFoundError("Candidate not found")
-    if actor_id != candidate_id:
-        raise AuthorizationError("Resumes are private to their owner")
 
 
 def get_company(employer_id: int) -> dict:
