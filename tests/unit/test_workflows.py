@@ -35,6 +35,23 @@ def test_resume_round_trip_preserves_leading_lines(client, db, leading_lines):
     assert profiles_service.read_resume(candidate, candidate) == original
 
 
+@pytest.mark.parametrize("line_break", ["\n", "\r\n", "\r"], ids=["lf", "browser-crlf", "cr"])
+def test_resume_limit_counts_a_line_break_once(client, db, line_break):
+    client.register("resume@test.local", "Password123!", "Candidate", display_name="Author")
+    candidate = db.execute("SELECT id FROM users WHERE email = ?", ("resume@test.local",)).fetchone()[0]
+    url = f"/candidates/{candidate}/resume"
+    visible = "A" * 19_998 + "\nB"
+    submitted = visible.replace("\n", line_break)
+
+    assert client.post(url, {"resume_text": submitted}).status_code == 302
+    assert _textarea_value(client.get(url), "resume_text") == visible
+
+    rejected = client.post(url, {"resume_text": submitted + "C"})
+    assert rejected.status_code == 400
+    assert b"at most 20000 characters" in rejected.data
+    assert profiles_service.read_resume(candidate, candidate) == submitted
+
+
 @pytest.mark.parametrize("editing", [False, True])
 def test_invalid_job_form_retains_draft(client, db, editing):
     client.register("owner@test.local", "Password123!", "Employer", company_name="Owner")

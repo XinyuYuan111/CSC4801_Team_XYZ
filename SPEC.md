@@ -191,7 +191,7 @@ unsupported methods retain Flask's `404`/`405` outcomes.
 | Job dashboard | Candidate | All jobs: score, title, company, required skills, description link |
 | Job detail | both | Description + skills; candidate sees Apply (or "already applied"); owning employer sees Edit/Applicants |
 | My profile | Candidate | Display name + skills editor (skills feed matching) |
-| My resume | Candidate | Raw-text resume view/replace (private) |
+| My resume | Candidate | View or replace up to 20,000 characters of private raw text. Each CRLF counts as one line break. The stored text preserves the submitted line endings. |
 | My applications | Candidate | Job, company, status, booking per application |
 | Application detail | Candidate / owning employer | Job + employer + status + booking; booking form lists future unbooked slots of the application's employer when `Interviewing` |
 | Company profile | Employer | Company name + description |

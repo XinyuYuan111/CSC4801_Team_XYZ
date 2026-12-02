@@ -59,12 +59,14 @@ def update_candidate_profile(
 def replace_resume(actor_id: int, candidate_id: int, resume_text: str) -> None:
     """Replace the resume of ``candidate_id``. Only the owner may do this (FP-CAN-1)."""
     _check_resume_access(actor_id, candidate_id)
-    if len(resume_text or "") > RESUME_MAX_LEN:
+    resume_text = resume_text or ""
+    # A textarea submits each line break as CRLF. Count it once, but store the raw text.
+    if len(resume_text.replace("\r\n", "\n")) > RESUME_MAX_LEN:
         raise ValidationError(f"Resume must be at most {RESUME_MAX_LEN} characters")
     with transaction():
         get_db().execute(
             "UPDATE candidate_profiles SET resume_text = ? WHERE user_id = ?",
-            (resume_text or "", candidate_id),
+            (resume_text, candidate_id),
         )
 
 
