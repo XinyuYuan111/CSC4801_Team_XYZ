@@ -196,7 +196,7 @@ unsupported methods retain Flask's `404`/`405` outcomes.
 | Application detail | Candidate / owning employer | Job + employer + status + booking; booking form lists future unbooked slots of the application's employer when `Interviewing` |
 | Company profile | Employer | Company name + description |
 | My job postings | Employer | Own postings with counts; create/edit/delete/applicants |
-| Applicants | Employer | Score, candidate display name and stable candidate ID, skills, status, booking, and a status selector per row |
+| Applicants | Employer | Each candidate name links to the read-only application detail. The row shows the score, stable candidate ID, skills, status, booking, and status selector. |
 | Interview slots | Employer | Create slot (job + UTC start), list with booked state, delete unbooked |
 
 Workflow notes: a candidate applies once (duplicate POST → `409` error page);
