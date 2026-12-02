@@ -113,8 +113,9 @@ observable contract:
 | Conflicting state (duplicate application, booked slot, job with dependents, booking race loser) | `409 Conflict` |
 | Invalid input | `400` |
 
-Ownership map: resumes are readable/replaceable only by their owning candidate
-(any other candidate or employer gets `403` on direct URL); applications are
+Only the owning candidate can read or replace a resume. Both direct resume routes
+return `403` for a different user ID before looking up the profile. If the owner's
+own profile is missing, both return `404`. Applications are
 visible to their candidate and to the employer owning the job, and only that
 employer may set status; **management reads of a job posting — including GET of
 the edit form — require ownership** (`get_owned_job` runs before any content is
@@ -123,8 +124,9 @@ slots are owned by the creating employer (tied to one of their jobs); bookings
 require the caller to own the application. Changing any object id in a URL or
 form must not bypass these checks — covered by `tests/unit/test_security.py`.
 Object lookups reject IDs outside SQLite's signed 64-bit INTEGER range with
-`404`, before binding them to SQL. Route authentication and role checks still
-take precedence. Status updates check ownership before validating the new status.
+`404` before binding them to SQL. Authentication and role checks take precedence,
+as does the ownership check on direct resume routes. Status updates check ownership
+before validating the new status.
 
 ## API Routes or Server Actions
 
@@ -146,8 +148,8 @@ return `405`.
 |---|---|---|---|
 | `/dashboard` | GET | Candidate | All jobs with match scores, sorted desc (FP-CAN-2) |
 | `/profile` | GET, POST | Candidate | View/edit own display name + skills |
-| `/candidates/<cid>/resume` | GET | Candidate owner | View own resume (`403` others incl. employers, `404` missing) |
-| `/candidates/<cid>/resume` | POST | Candidate owner | Replace own resume text |
+| `/candidates/<cid>/resume` | GET | Candidate owner | View own resume. A non-owner receives `403`, an owner with a missing profile receives `404`. |
+| `/candidates/<cid>/resume` | POST | Candidate owner | Replace own resume text with the same ownership check and error responses. |
 | `/applications` | GET | Candidate | Own applications with job, employer, status, booking |
 | `/applications/<id>` | GET | Candidate owner | Application detail; booking UI when `Interviewing` and unbooked (`403` other candidates) |
 | `/applications/<id>` | GET | Employer owner | Same detail, read-only (service: `get_application_for_employer`; `403` for any other employer) |

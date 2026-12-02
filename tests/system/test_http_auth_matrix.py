@@ -158,6 +158,7 @@ def test_foreign_candidate_cannot_touch_others_application_or_resume(app, scene)
     bob = _login(app, "bob@test.local", "Password123!")
     assert bob.get(f"/applications/{app_id}").status_code == 403
     assert bob.get(f"/candidates/{ids['users']['alice']}/resume").status_code == 403
+    assert bob.get("/candidates/99999/resume").status_code == 403
     assert bob.post(f"/candidates/{ids['users']['alice']}/resume", {"resume_text": "hacked"}).status_code == 403
     # Booking with someone else's application (FP-SEC-1 boundary 3).
     assert bob.post("/bookings", {"application_id": app_id, "slot_id": 1}).status_code == 403
@@ -180,7 +181,6 @@ def test_missing_objects_return_404(app, scene):
     alice = _login(app, "alice@test.local", "Password123!")
     assert alice.get("/applications/99999").status_code == 404
     assert alice.get("/jobs/99999").status_code == 404
-    assert alice.get("/candidates/99999/resume").status_code == 404
 
     ana = _login(app, "ana@test.local", "Password123!")
     assert ana.get("/jobs/99999/edit").status_code == 404

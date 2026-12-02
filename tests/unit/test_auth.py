@@ -124,11 +124,13 @@ def test_fp_auth_3_oversized_object_ids(client, app, world, missing_id):
     assert client.post(f"/jobs/{missing_id}/apply").status_code == 401
     client.login("alice@test.local", "Password123!")
     assert client.get(f"/jobs/{missing_id}/edit").status_code == 403
-    for path in (f"/jobs/{missing_id}", f"/applications/{missing_id}", f"/candidates/{missing_id}/resume"):
+    resume = f"/candidates/{missing_id}/resume"
+    assert client.get(resume).status_code == 403
+    assert client.post(resume, {"resume_text": "unchanged"}).status_code == 403
+    for path in (f"/jobs/{missing_id}", f"/applications/{missing_id}"):
         assert client.get(path).status_code == 404
     for path, data in (
         (f"/jobs/{missing_id}/apply", {}),
-        (f"/candidates/{missing_id}/resume", {"resume_text": "unchanged"}),
         ("/bookings", {"application_id": missing_id, "slot_id": 1}),
         ("/bookings", {"application_id": application_id, "slot_id": missing_id}),
     ):
@@ -399,13 +401,36 @@ def test_fp_auth_3_authorization_and_missing_object(client, world):
     assert response.status_code == 404
     client.logout()
     client.login("alice@test.local", "Password123!")
-    response = client.get("/candidates/99999/resume")
-    assert response.status_code == 404
+    assert client.get("/candidates/99999/resume").status_code == 403
     response = client.get("/applications/99999")
     assert response.status_code == 404
 
     # Secrets never appear in responses.
     assert b"Password123!" not in client.get("/profile").data
+
+
+@pytest.mark.parametrize("method", ["get", "post"])
+def test_direct_resume_checks_ownership_before_lookup(client, db, world, method):
+    users = world()["users"]
+    owner_id = users["alice"]
+    own_url = f"/candidates/{owner_id}/resume"
+    assert client.login("alice@test.local", "Password123!").status_code == 302
+    assert client.post(own_url, {"resume_text": "Owner resume"}).status_code == 302
+    own_page = client.get(own_url)
+    assert own_page.status_code == 200
+    assert b"Owner resume" in own_page.data
+
+    send = getattr(client, method)
+    missing_id = max(users.values()) + 1
+    other_ids = (users["bob"], users["ana"], missing_id)
+    with patch("app.services.profiles.get_db", side_effect=AssertionError("Non-owner accessed profile storage")):
+        denials = [send(f"/candidates/{target}/resume") for target in other_ids]
+    assert all(response.status_code == 403 for response in denials)
+    assert len({response.data for response in denials}) == 1
+
+    # An authenticated owner whose profile row is missing can still receive a 404.
+    db.execute("DELETE FROM candidate_profiles WHERE user_id = ?", (owner_id,))
+    assert send(own_url).status_code == 404
 
 
 def test_fp_auth_1_concurrent_duplicate_registration_maps_to_conflict(app, db):
