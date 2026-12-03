@@ -103,7 +103,7 @@ The integration tests in `tests/integration/test_match_snapshots.py` check that 
 candidate dashboard and employer applicant list display one committed revision
 when a job or profile is edited during a page read (FP-CAN-2, FP-EMP-3, FP-MATCH-1).
 
-See [`REVIEW.md`](REVIEW.md) for findings and requirement-based corrections.
+Peer-review findings are tracked in the repository's [audit issues](https://github.com/XinyuYuan111/CSC4801_Team_XYZ/issues?q=is%3Aissue%20label%3Aaudit%3Areport).
 
 ## Requirement–Test Mapping
 
@@ -135,7 +135,7 @@ Functional requirements map to named student-written unit tests in
 | FP-SEC-4 | No real secrets/personal data; isolated test doubles; placeholder `.env.example` | `tests/conftest.py` (per-test SQLite file), `.env.example` | `tests/unit/test_security.py::test_fp_sec_4_test_isolation_and_no_secrets`; evidence: repository contains only `demo.local` demo data |
 | FP-PROC-1 | Living specification matching the graded commit | `SPEC.md` | Evidence: `SPEC.md` sections map 1:1 to this implementation (architecture, data model, authz, routes, UI, matching, booking transaction, security) |
 | FP-DOC-1 | Installation from clean checkout incl. Docker | `INSTALL.md`, `Dockerfile` | Evidence: `INSTALL.md` lists versions, install/migrate/seed/run/test + `docker build`/`docker run` commands and troubleshooting |
-| FP-DOC-2 | Repository README contents and mapping table | `README.md` | Evidence: this document |
+| FP-DOC-2 | Repository README, requirement mapping, and document index | `README.md` | `tests/unit/test_readme_links.py::test_readme_local_links_resolve`, `tests/unit/test_readme_links.py::test_document_index_links_each_audit_form` |
 | FP-DOC-3 | One command resets + seeds the required dataset (incl. two jobs with required skills + the empty-skill example-4 carrier) | `app/seed.py`, `manage.py seed` | `tests/unit/test_seed.py::test_fp_doc_3_deterministic_seed_dataset` |
 | FP-TEST-1 | Complete unit-test suite, one noninteractive command | `tests/unit/`, `tests/conftest.py` | Evidence: `python -m pytest tests/unit -q` (all named tests above cover every functional requirement plus the FP-TEST-1 bullet list) |
 | FP-SUB-1 | Permanent commit URL on `main` + Dockerfile builds the complete environment | `Dockerfile`, `INSTALL.md` | Evidence: single-image Docker build with no runtime downloads; submit the permanent commit URL at the graded commit (course-site submission link) |
@@ -152,7 +152,7 @@ Functional requirements map to named student-written unit tests in
 | [`manage.py`](manage.py) | `init-db`, `seed`, `run` commands |
 | [`tests/unit/`](tests/unit/) | Student-written unit tests for every functional requirement |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | CI: runs the unit-test suite on every push/PR |
-| [`.github/ISSUE_TEMPLATE/audit_bug_report.yml`](.github/ISSUE_TEMPLATE/audit_bug_report.yml) | Required audit issue form (peer review) |
+| [Functional](.github/ISSUE_TEMPLATE/bug_report_functional.yml), [Security](.github/ISSUE_TEMPLATE/bug_report_security.yml), [Performance](.github/ISSUE_TEMPLATE/bug_report_performance.yml), [Environment](.github/ISSUE_TEMPLATE/bug_report_environment.yml) | Peer-review issue forms by report type |
 | [`.github/labels.yml`](.github/labels.yml) | Audit label set (import into repository labels) |
 
 ## Known Limitations
