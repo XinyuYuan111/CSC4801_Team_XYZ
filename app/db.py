@@ -197,6 +197,18 @@ def translate_integrity_error(exc, conflict_message=None, missing_message=None):
 
 
 @contextmanager
+def read_snapshot():
+    """Keep related SELECTs on one SQLite snapshot, reusing an outer transaction."""
+    db = get_db()
+    if db.in_transaction:
+        yield
+        return
+    with db:
+        db.execute("BEGIN")
+        yield
+
+
+@contextmanager
 def transaction(immediate: bool = False):
     """Run a write transaction.
 

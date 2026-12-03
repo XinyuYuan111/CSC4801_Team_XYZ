@@ -3,7 +3,7 @@
 import sqlite3
 from collections.abc import Sequence
 
-from app.db import get_db, object_id, transaction
+from app.db import get_db, object_id, read_snapshot, transaction
 from app.errors import AuthorizationError, ConflictError, NotFoundError, ValidationError
 from app.matching import match_score, parse_skills_text, sort_jobs_for_candidate
 from app.timeutils import utc_now_iso
@@ -155,6 +155,7 @@ def list_employer_jobs(employer_id: int) -> list[dict]:
     return result
 
 
+@read_snapshot()
 def list_jobs_with_scores(candidate_id: int) -> list[dict]:
     """All current jobs with match score, sorted for the candidate dashboard (FP-CAN-2)."""
     db = get_db()
