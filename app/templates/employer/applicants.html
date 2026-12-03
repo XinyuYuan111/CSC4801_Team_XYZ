@@ -12,7 +12,13 @@
       {% for row in applicants %}
       <tr>
         <td class="score">{{ row.score }}</td>
-        <td class="name-cell"><div class="candidate-identity"><span class="candidate-name" title="{{ row.display_name }}">{{ row.display_name }}</span> <span class="muted">#{{ row.candidate_id }}</span></div></td>
+        <td class="name-cell">
+          <div class="candidate-identity">
+            <a class="candidate-name" href="{{ url_for('candidate.application_detail', application_id=row.application_id) }}"
+               aria-label="View application for {{ row.display_name }} #{{ row.candidate_id }}"
+               title="{{ row.display_name }}">{{ row.display_name }}</a> <span class="muted">#{{ row.candidate_id }}</span>
+          </div>
+        </td>
         <td>
           {% if row.skills %}
             {% for skill in row.skills %}<span class="pill">{{ skill }}</span>{% endfor %}

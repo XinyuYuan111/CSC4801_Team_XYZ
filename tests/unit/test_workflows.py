@@ -517,3 +517,32 @@ def test_fp_emp_3_employer_application_detail_back_link(client, app, world):
     assert page.status_code == 200
     assert f"href=\"/jobs/{backend}/applicants\"".encode() in page.data
     assert b'href="/applications"' not in page.data
+
+
+def test_each_applicant_row_links_to_its_read_only_application(client, app, world):
+    ids = world()
+    job = ids["jobs"]["backend"]
+    with app.app_context():
+        # Apply in reverse candidate-ID order so the two kinds of ID differ.
+        bob_app = applications_service.apply_to_job(ids["users"]["bob"], job)
+        alice_app = applications_service.apply_to_job(ids["users"]["alice"], job)
+        applications_service.set_status(ids["users"]["ana"], alice_app, "Interviewing")
+        start = make_future_slot_start()
+        scheduling_service.create_slot(ids["users"]["ana"], job, start, make_slot_end(start))
+
+    client.login("ana@test.local", "Password123!")
+    listing = client.get(f"/jobs/{job}/applicants")
+    assert listing.status_code == 200
+    rows = re.findall(r"<tr>(.*?)</tr>", listing.get_data(as_text=True), re.S)
+    for name, application, status in (
+        ("Alice Chen", alice_app, "Interviewing"),
+        ("Bob Patel", bob_app, "Pending"),
+    ):
+        row, = [row for row in rows if f">{name}<" in row]
+        links = re.findall(r'<a\b[^>]*\bhref="(/applications/\d+)"', row)
+        assert links == [f"/applications/{application}"]
+        detail = client.get(links[0])
+        assert detail.status_code == 200
+        assert f"Status: <strong>{status}</strong>" in detail.get_data(as_text=True)
+        assert b'action="/bookings"' not in detail.data
+        assert f'href="/jobs/{job}/applicants"' in detail.get_data(as_text=True)
