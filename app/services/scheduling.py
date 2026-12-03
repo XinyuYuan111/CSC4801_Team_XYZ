@@ -12,6 +12,7 @@ from datetime import timedelta
 
 from app.db import get_db, object_id, transaction, translate_integrity_error
 from app.errors import AuthorizationError, ConflictError, NotFoundError, ValidationError
+from app.services.jobs import require_job_owner
 from app.timeutils import SLOT_MINUTES, is_future, parse_iso, to_iso, utc_now
 
 CONFLICT_BOOKED = "Slot already booked"
@@ -33,11 +34,8 @@ def _validate_slot_times(start_utc: str, end_utc: str) -> tuple[str, str]:
 def create_slot(employer_id: int, job_id: int, start_utc: str, end_utc: str) -> int:
     """Create one future 30-minute slot owned by the employer (FP-SCHED-1)."""
     with transaction(immediate=True) as db:
-        job = db.execute("SELECT employer_id FROM jobs WHERE id = ?", (object_id(job_id),)).fetchone()
-        if job is None:
-            raise NotFoundError("Job not found")
-        if job["employer_id"] != employer_id:
-            raise AuthorizationError("You do not own this job posting")
+        # Check under the write lock even when the form already checked ownership.
+        require_job_owner(employer_id, job_id)
         start, end = _validate_slot_times(start_utc, end_utc)
         # The slot may have started while this request waited for the writer.
         now = utc_now()

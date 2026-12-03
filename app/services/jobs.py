@@ -53,7 +53,7 @@ def update_job(
     description = (description or "").strip()
     skills = parse_skills_text(skills_text, skill_items)
     with transaction(immediate=True) as db:
-        _require_job_owner(db, actor_id, job_id)
+        require_job_owner(actor_id, job_id)
         if not title:
             raise ValidationError("Job title is required")
         if not description:
@@ -81,7 +81,7 @@ def delete_job(actor_id: int, job_id: int) -> None:
     """
     try:
         with transaction(immediate=True) as db:
-            _require_job_owner(db, actor_id, job_id)
+            require_job_owner(actor_id, job_id)
             applications = db.execute(
                 "SELECT COUNT(*) AS n FROM applications WHERE job_id = ?", (job_id,)
             ).fetchone()["n"]
@@ -115,8 +115,11 @@ def get_job(job_id: int) -> dict:
     }
 
 
-def _require_job_owner(db, actor_id: int, job_id: int) -> None:
-    job = _load_job(db, job_id)
+def require_job_owner(actor_id: int, job_id: int) -> None:
+    """Raise 404 for a missing job and 403 for a different owner."""
+    job = get_db().execute(
+        "SELECT employer_id FROM jobs WHERE id = ?", (object_id(job_id),)
+    ).fetchone()
     if job is None:
         raise NotFoundError("Job not found")
     if job["employer_id"] != actor_id:
@@ -125,7 +128,7 @@ def _require_job_owner(db, actor_id: int, job_id: int) -> None:
 
 def get_owned_job(actor_id: int, job_id: int) -> dict:
     """Load an owned job for a management page (404 if missing, 403 if foreign)."""
-    _require_job_owner(get_db(), actor_id, job_id)
+    require_job_owner(actor_id, job_id)
     return get_job(job_id)
 
 

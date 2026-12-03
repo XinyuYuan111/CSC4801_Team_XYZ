@@ -4,6 +4,7 @@ import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from threading import Event
+from unittest.mock import Mock
 
 import pytest
 
@@ -13,6 +14,29 @@ from app.services import applications as applications_service
 from app.services import scheduling as scheduling_service
 from app.timeutils import plus_minutes, to_iso, utc_now
 from tests.conftest import make_future_slot_start, make_slot_end
+
+
+@pytest.mark.parametrize(("job_key", "expected_status", "parser_calls"), [
+    ("analyst", 403, 0),
+    ("missing", 404, 0),
+    ("backend", 400, 1),
+])
+def test_slot_form_checks_job_before_parsing_time(
+    client, db, world, monkeypatch, job_key, expected_status, parser_calls,
+):
+    jobs = world()["jobs"]
+    job_id = max(jobs.values()) + 1 if job_key == "missing" else jobs[job_key]
+    assert client.login("ana@test.local", "Password123!").status_code == 302
+    # Both supported form formats go through this parser. Its result must only
+    # matter once the job has been found and the caller's ownership checked.
+    parser = Mock(side_effect=ValidationError("Invalid test time"))
+    monkeypatch.setattr("app.routes.employer._submitted_slot_start", parser)
+
+    response = client.post("/employer/slots", {"job_id": job_id})
+
+    assert response.status_code == expected_status
+    assert parser.call_count == parser_calls
+    assert db.execute("SELECT COUNT(*) FROM interview_slots").fetchone()[0] == 0
 
 
 @pytest.mark.parametrize(("release_offset", "status"), [(-1, 302), (0, 400), (1, 400)])
