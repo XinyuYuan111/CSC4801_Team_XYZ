@@ -158,14 +158,16 @@ def _submitted_slot_start():
 @bp.route("/employer/slots", methods=("POST",))
 @role_required("Employer")
 def create_slot():
+    employer_id = current_user_id()
     job_id = request.form.get("job_id", type=int)
     try:
         if job_id is None:
             raise ValidationError("Select a job for this slot")
+        jobs_service.require_job_owner(employer_id, job_id)
         # The form collects a start time only; the end is always start + 30 minutes.
         start = _submitted_slot_start()
         end_iso = plus_minutes(to_iso(start), 30)
-        scheduling_service.create_slot(current_user_id(), job_id, to_iso(start), end_iso)
+        scheduling_service.create_slot(employer_id, job_id, to_iso(start), end_iso)
     except (ValidationError, ValueError, OverflowError) as exc:
         message = exc.message if isinstance(exc, ValidationError) else "Times must be ISO-8601 UTC, e.g. 2026-05-01T15:00:00Z"
         return _render_slots(message), 400

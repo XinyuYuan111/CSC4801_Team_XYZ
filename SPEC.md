@@ -239,8 +239,10 @@ read transaction. On the employer page this includes the job title above the lis
 **Slots (FP-SCHED-1).** Exact start/end UTC instants, always exactly 30 minutes,
 always created in the future. One owner (the creating employer) and one job
 posting (so job deletion correctly reports dependent interview slots — FP-EMP-2).
-Creation rejects: malformed or overflowing timestamps, end ≤ start, any duration other than 30
-minutes, non-future start, foreign/missing job (`403`/`404`). Deletion rejects a
+Once the form identifies a job, creation checks its ownership before reading the
+time fields. A foreign job returns `403` and a missing job returns `404`. For an
+owned job, malformed or overflowing timestamps, an end at or before the start,
+a duration other than 30 minutes, or a non-future start return `400`. Deletion rejects a
 booked slot (`409`) and a foreign/missing slot (`403`/`404`). Availability
 listings exclude booked and past slots. The employer's management list retains
 all slots: booked slots remain labeled booked; unbooked slots at or before their
